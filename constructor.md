@@ -71,7 +71,7 @@ explicit user code
 
 如果类设计者提供多个 `constructor`，但其中都没有 `default constructor` 呢？编译器会扩张现有的每一个 `constructor` ，将“用以调用所有必要的 `default constructor`”的程序代码加进去。它不会合成一个新的 `default constructor` 。如果同时存在着带有 `default constructor` 的 `member class object` ，那些 `default constructor` 也会被调用（在所有 `base class constructor` 都被调用之后）。
 
-在合成的 `default constructor` 中，只有 `base class suboject` 和 `member clas object` 会被初始化。所有其它的 `non-static data member` 都不会被初始化（因为这是程序员的责任）。
+在合成的 `default constructor` 中，只有 `base class subojects` 和 `member class objects` 会被初始化。所有其它的 `non-static data member` 都不会被初始化（因为这是程序员的责任）。
 
 **注意** 
 
@@ -81,14 +81,13 @@ explicit user code
 
 **编译器的责任**
 
-* 调用基类和 `member class object` 的 `default constructor` （未指定构造方式时）。
+* 调用 基类 和 `member class objects` 的 `default constructor` （未指定构造方式时）。
 * 存在 `virtual function` 时，一个 `virtual function table` (`vtbl`) 会被编译器产生出来，存放 `class` 的 `virtual functions` 的地址。
 * 存在 `virtual function` 时，在每一个 `class object` 中，一个额外的 `pointer member` (`vptr`) 会被编译器合成出来，内含相关的 `class vtbl` 的地址。
 
 **程序员的责任**
 
-* 初始化 `non-static data member`。
-
+* 初始化 `non-static data member` （如：整数、指针、数组 ......）。
 
 
 # 拷贝构造函数
