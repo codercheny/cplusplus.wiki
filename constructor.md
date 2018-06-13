@@ -91,10 +91,173 @@ explicit user code
 
 
 # 拷贝构造函数
-`copy constructor`，原型：
+`copy constructor`，也属于构造函数，它的任务也是创建一个对象，所以前面讨论的 `default ctor` 的一些特性在 `copy ctor` 上也能体现。原型：
 ```c++
+CAnimal & CAnimal(CAnimal &);
 CAnimal & CAnimal(const CAnimal &);
+CAnimal & CAnimal(const CAnimal &, int = 0);
+CAnimal & CAnimal(volatile CAnimal &);
+CAnimal & CAnimal(const volatile CAnimal &);
 ```
+> 如果还有其它参数，必须有默认值，正如 `int = 0`。
+
+有三种情况，会以一个 `object` 的内容作为另一个 `class object` 的初值：
+
+1. 对一个 `object` 做显式初始化操作
+    ```c++
+    class CAnimal {};
+    CAnimal cat_a;
+    CAnimal cat_b(cat_a);
+    CAnimal cat_b = cat_a;
+    ```
+2. `object` 被当作实参传递给某个函数
+    ```c++
+    extern void barking(CAnimal animal);
+    CAnimal cat;
+    barking(cat);
+    ```
+3. 函数传回一个 `class object`
+    ```c++
+    CAnimal barking() {
+        CAnimal cat;
+        // ...
+        return cat;
+    }
+    ```
+
+## `bitwise copy semantics` (位逐次拷贝)
+
+`C++ Standard` 把 `copy ctor` 区分为 `trivial` 和 `non-trivial`。只有 `non-trivial` 的实例才会被合成于程序中。决定一个 `copy ctor` 是否为 `trivial` 的标准在于 `class` 是否展现出 `bitwise copy semantics`。
+
+**什么时候一个 `class` 不展现出 `bitwise copy semantics` 呢？**
+
+1. 当 `class` 内含一个 `member object`，而后者的 `class` 声明有一个 `copy ctor` （不论是被 `class` 设计者显式地声明；或是被编译器合成）时。
+2. 当 `class` 继承自一个 `base class`，而后者存在一个 `copy ctor` （不论是被 `class` 设计者显式地声明；或是被编译器合成）时。
+3. 当 `class` 声明了一个或多个 `virtual function` 时。
+4. 当 `class` 派生自一个继承链，其中有一个或多个 `virtual base class` 时。
+
+> 这时编译器就需要合成一个 `copy ctor`。
+> 一个 `class object` 以另一个同类的 `object` 作为初值，都可以直接靠 `bitwise copy semantics` 完成。
+
+## `default memberwise initialization`
+
+被编译器合成出来的 `copy ctor`，其内部是以 `default memberwise initialization` 手法完成拷贝工作的。也就是把每一个内建的或派生的 `data member` （例如：指针、数组 ......）的值，从某个 `object` 拷贝一份到另一个 `object` 身上。不过它并不会拷贝其中的 `member class object`，而是以递归的方式施行 `memberwise initialization`。
+
+> 在被编译器合成出来的 `copy ctor` 中，如整数、指针、数组等等 `non-class members` 都会被正确复制。同时它有责任调用 基类 和 `member class objects` 的 `copy ctor` （如果存在的话）。
+
+## 显式定义 `copy constructor`
+
+前面讨论的都是由编译器隐式合成一个 `copy ctor` 的情况（`to be or not to be !!!`，要看 `class` 是否呈现出 `bitwise copy semantics`）。当程序员显式定义了一个 `copy ctor` 时，情况又有些不一样了。
+
+**程序员的责任**
+
+* 通过成员初始化列表调用基类的 `copy ctor` （假装它是一个子类）。
+* 显式拷贝 `member class objects`。
+* 显式拷贝 `non-static data member` （如：整数、指针、数组 ......）。
+
+**编译器的责任**
+
+* 存在 `virtual function` 时，一个 `virtual function table` (`vtbl`) 会被编译器产生出来，存放 `class` 的 `virtual functions` 的地址。
+* 存在 `virtual function` 时，在每一个 `class object` 中，一个额外的 `pointer member` (`vptr`) 会被编译器合成出来，内含相关的 `class vtbl` 的地址。
+
+如果在继承类中显式定义了一个 `copy ctor`，则必须通过成员初始化列表指定基类的 `copy ctor`，否则将调用基类的 `default ctor`，如果基类不存在 `default ctor`，则编译错误。如果基类没有显式定义 `copy ctor`，也没有关系，编译器可以很好的完成继承类中基类的拷贝工作（有可能会合成一个基类的 `copy ctor`，也可能不会合成）。
+
+> 对于 `member class object` 也同样适用。
+
+## 示例代码
+
+```c++
+
+//! os : Linux Mint 18.3 Sylvia
+//! compiler : g++ (Ubuntu 5.4.0-6ubuntu1~16.04.9) 5.4.0 20160609
+//! author : cheny(cheny@meizu.com)
+//! date : 2018年 06月 07日 星期四 14:11:55 CST
+
+#include <iostream>
+#include <string>
+
+#if !defined(__GNUC__)
+#   define __PRETTY_FUNCTION__ __FUNCSIG__
+#endif
+
+using std::cout;
+using std::endl;
+
+class CAnimal {
+public:
+    CAnimal() : m_age(0) { cout << __PRETTY_FUNCTION__ << endl; }
+    CAnimal(std::string name, int age) : m_name(name), m_age(age) 
+    { cout << __PRETTY_FUNCTION__ << endl; }
+    //CAnimal(const CAnimal &) { cout << __PRETTY_FUNCTION__ << endl; }
+
+private:
+    friend std::ostream & operator<<(std::ostream & o, CAnimal & obj);
+
+public:
+    std::string m_name;
+    int m_age;
+};
+
+std::ostream & operator<<(std::ostream & o, CAnimal & obj) {
+    return o << obj.m_name << "'s age is " << obj.m_age;
+}
+
+class CElephant : public CAnimal {
+public:
+    CElephant() { cout << __PRETTY_FUNCTION__ << endl; }
+    CElephant(std::string name, int age) : CAnimal(name, age) { cout << __PRETTY_FUNCTION__ << endl; }
+    // 就算 CAnimal 没有显式定义 copy ctor，这里依然可以显式指定基类的初始化方式 CAnimal(obj)，并且可以完美完成基类的拷贝工作。
+    // 如果不显式指定 CAnimal(obj)，则会调用 CAnimal 的 default ctor 对基类进行初始化。
+    CElephant(const CElephant & obj) : CAnimal(obj) { cout << __PRETTY_FUNCTION__ << endl; }
+};
+
+class CFeeder {
+public:
+    CFeeder() : m_elephant("null", 0) { cout << __PRETTY_FUNCTION__ << endl; }
+    CFeeder(std::string name, int age) : m_elephant(name, age) { cout << __PRETTY_FUNCTION__ << endl; }
+    // 需要显式指定 CElephant 的 copy ctor 初始化 m_elephant，否则会调用 CElephant 的 default ctor 对 m_elephant 进行初始化。
+    // 如果不显式定义此 CFeeder 的 copy ctor，编译器也会合成一个，并会调用 CElephant 的 copy ctor。
+    CFeeder(const CFeeder & obj) : m_elephant(obj.m_elephant) 
+    { cout << __PRETTY_FUNCTION__ << endl; }
+
+public:
+    void print() { cout << m_elephant << endl; }
+
+private:
+    CElephant m_elephant;
+};
+
+int main()
+{
+    cout << "create feeder_a >>" << endl;
+    CFeeder feeder_a("ruby", 3);
+    feeder_a.print();
+
+    cout << "create feeder_b >>" << endl;
+    CFeeder feeder_b = feeder_a;   
+    feeder_b.print();
+
+    return 0;
+}
+```
+
+执行结果：
+```c++
+create feeder_a >>
+CAnimal::CAnimal(std::__cxx11::string, int)
+CElephant::CElephant(std::__cxx11::string, int)
+CFeeder::CFeeder(std::__cxx11::string, int)
+ruby's age is 3
+create feeder_b >>
+CElephant::CElephant(const CElephant&)
+CFeeder::CFeeder(const CFeeder&)
+ruby's age is 3
+```
+
+## `return value optimization` (`RVO`)
+
+
+## `named return value optimization` (`NRVO`)
 
 
 # 赋值操作符
