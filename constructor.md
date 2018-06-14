@@ -265,8 +265,7 @@ ruby's age is 3
 ```++
 CAnimal & operator=(const CAnimal &);
 ```
-
-> 实际上 `copy assignment operator` 不属于 `constructor`，但其特性与 `constructor` 有很多相似之后。
+> `copy assignment operator` 不属于 `ctor`，所以它并不负责创建并初始化对象。只是让程序员可以人为控制对象的复制过程。
 
 当我们以一个 `class object` **指定** （另一种是初始化，即 `copy ctor`）给另一个 `class object` 时，我们有三种选择：
 
@@ -283,6 +282,187 @@ CAnimal & operator=(const CAnimal &);
 
 > `C++ Standard` ：`copy assignment operator` 并不表示 `bitwise copy semantics` 是 `non-trivial`。所以它与 `copy constructor` 并没有什么关联性，它们可以单独存在，而不必声明另一个。
 
+编译器隐式合成的 `copy assignment operator`，其行为与 `copy ctor` 类似，如调用基类的和 `member class objects` 的 `copy assignment operator`，能很好的完成 `object` 的复制工作，而程序员显式定义的 `copy assignment operator` 的行为与 `copy ctor` 就有些不一致了。它与 `copy ctor` 的不同点就是：
+
+1. `copy assignment operator` 缺乏一个 `member assignment list`
+2. `copy assignment operator` 不会默认调用基类和 `member class objects` 的 `default ctor`，因为它不是一个构造函数
+3. `copy assignment operator` 被显式定义之后，必须显式调用基类的 `operator=`，除非你不需要复制基类的数据
+4. `copy assignment operator` 被显式定义之后，必须显式复制 `data members`，除非你不需要复制 `data members` 的数据
+
+## 示例代码一
+
+对编译器隐式合成的 `copy assignment operator` 的行为进行说明（`CAnimal`）。
+
+```c++
+//! os : Linux Mint 18.3 Sylvia
+//! compiler : g++ (Ubuntu 5.4.0-6ubuntu1~16.04.9) 5.4.0 20160609
+//! author : cheny(cheny@meizu.com)
+//! date : 2018年 06月 07日 星期四 14:11:55 CST
+
+#include <iostream>
+#include <string>
+
+#if !defined(__GNUC__)
+#   define __PRETTY_FUNCTION__ __FUNCSIG__
+#endif
+
+using std::cout;
+using std::endl;
+
+class CAnimal {
+public:
+    CAnimal(std::string name, int age) : m_name(name), m_age(age) 
+    { cout << __PRETTY_FUNCTION__ << endl; }
+    // 注意：没有定义，编译器会隐式合成一个
+    //CAnimal & operator=(const CAnimal &) { cout << __PRETTY_FUNCTION__ << endl; }
+
+private:
+    friend std::ostream & operator<<(std::ostream & o, CAnimal & obj);
+
+public:
+    std::string m_name;
+    int m_age;
+};
+
+std::ostream & operator<<(std::ostream & o, CAnimal & obj) {
+    return o << obj.m_name << "'s age is " << obj.m_age;
+}
+
+class CElephant : public CAnimal {
+public:
+    CElephant(std::string name, int age) : CAnimal(name, age) { cout << __PRETTY_FUNCTION__ << endl; }
+    CElephant & operator=(const CElephant & obj) { 
+        cout << __PRETTY_FUNCTION__ << endl; 
+        // 就算 CAnimal 没有显式定义 operator=，这里依然可以显式调用基类的 operator=，并且可以完美完成基类的复制工作。
+        // 必须显式调用基类的 operator=
+        this->CAnimal::operator=(obj);
+        return *this;
+    }
+};
+
+int main()
+{
+    CElephant elephant_a("ruby", 1);
+    CElephant elephant_b("andi", 2);
+    cout << elephant_b << endl;
+
+    elephant_b = elephant_a;
+    cout << elephant_b << endl;
+
+    return 0;
+}
+```
+
+执行结果：
+```
+CAnimal::CAnimal(std::__cxx11::string, int)
+CElephant::CElephant(std::__cxx11::string, int)
+CAnimal::CAnimal(std::__cxx11::string, int)
+CElephant::CElephant(std::__cxx11::string, int)
+andi's age is 2
+CElephant& CElephant::operator=(const CElephant&)
+ruby's age is 1
+```
+
+## 示例代码二
+
+对不同点`3`和不同点`4`进行说明。
+
+```c++
+//! os : Linux Mint 18.3 Sylvia
+//! compiler : g++ (Ubuntu 5.4.0-6ubuntu1~16.04.9) 5.4.0 20160609
+//! author : cheny(cheny@meizu.com)
+//! date : 2018年 06月 07日 星期四 14:11:55 CST
+
+#include <iostream>
+#include <string>
+
+#if !defined(__GNUC__)
+#   define __PRETTY_FUNCTION__ __FUNCSIG__
+#endif
+
+using std::cout;
+using std::endl;
+
+class CAnimal {
+public:
+    CAnimal(std::string name, int age) : m_name(name), m_age(age) 
+    { cout << __PRETTY_FUNCTION__ << endl; }
+    CAnimal & operator=(const CAnimal & obj) { 
+        cout << __PRETTY_FUNCTION__ << endl; 
+        // 显式声明 operator= 后，必须显式复制数据成员
+        m_name = obj.m_name;
+        m_age  = obj.m_age;
+        return *this;
+    }
+
+private:
+    friend std::ostream & operator<<(std::ostream & o, CAnimal & obj);
+
+public:
+    std::string m_name;
+    int m_age;
+};
+
+std::ostream & operator<<(std::ostream & o, CAnimal & obj) {
+    return o << obj.m_name << "'s age is " << obj.m_age;
+}
+
+class CElephant : public CAnimal {
+public:
+    CElephant(std::string name, int age) : CAnimal(name, age) { cout << __PRETTY_FUNCTION__ << endl; }
+    CElephant & operator=(const CElephant & obj) { 
+        cout << __PRETTY_FUNCTION__ << endl; 
+        // 显式声明 operator= 后，必须显式调用基类的 operator=
+        this->CAnimal::operator=(obj);
+        return *this;
+    }
+};
+
+class CFeeder {
+public:
+    CFeeder(std::string name, int age) : m_elephant(name, age) { cout << __PRETTY_FUNCTION__ << endl; }
+    CFeeder & operator=(const CFeeder & obj) { 
+        cout << __PRETTY_FUNCTION__ << endl; 
+        // 必须显式调用 member object 的 operator=
+        m_elephant.operator=(obj.m_elephant);
+        return *this;
+    }
+
+public:
+    void print() { cout << m_elephant << endl; }
+
+private:
+    CElephant m_elephant;
+};
+
+int main()
+{
+    CFeeder feeder_a("ruby", 1);
+    CFeeder feeder_b("andi", 2);
+    feeder_b.print();
+
+    feeder_b = feeder_a;
+    feeder_b.print();
+
+    return 0;
+}
+```
+
+执行结果：
+```
+CAnimal::CAnimal(std::__cxx11::string, int)
+CElephant::CElephant(std::__cxx11::string, int)
+CFeeder::CFeeder(std::__cxx11::string, int)
+CAnimal::CAnimal(std::__cxx11::string, int)
+CElephant::CElephant(std::__cxx11::string, int)
+CFeeder::CFeeder(std::__cxx11::string, int)
+andi's age is 2
+CFeeder& CFeeder::operator=(const CFeeder&)
+CElephant& CElephant::operator=(const CElephant&)
+CAnimal& CAnimal::operator=(const CAnimal&)
+ruby's age is 1
+```
 
 # 答疑解惑
 
