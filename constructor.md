@@ -261,10 +261,45 @@ ruby's age is 3
 
 
 # 赋值操作符
-`copy assignment operator`，原型：
+`copy assignment operator`，它不是一个构造函数，而是一个重载操作符，原型：
 ```++
 CAnimal & operator=(const CAnimal &);
 ```
 
 > 实际上 `copy assignment operator` 不属于 `constructor`，但其特性与 `constructor` 有很多相似之后。
+
+当我们以一个 `class object` **指定** （另一种是初始化，即 `copy ctor`）给另一个 `class object` 时，我们有三种选择：
+
+1. 什么也不做，由编译器实施默认行为
+2. 提供一个 `explicit copy assignment operator`
+3. 显式地拒绝这个指定操作（将 `copy assignment operator` 声明为 `private`，并且不提供其定义）
+
+一个 `class` 对于默认的 `copy assignment operator`，在以下情况，不会表现出 `bitwise copy semantics`：
+
+1. 当 `class` 内含一个 `member object`，而其 `class` 有一个 `copy assignment operator` 时。
+2. 当 `class` 的基类有一个 `copy assignment operator` 时。
+3. 当 `class` 声明了任何 `virtual functions` 时。
+4. 当 `class` 继承自一个 `virtual base class` 时。
+
+> `C++ Standard` ：`copy assignment operator` 并不表示 `bitwise copy semantics` 是 `non-trivial`。所以它与 `copy constructor` 并没有什么关联性，它们可以单独存在，而不必声明另一个。
+
+
+# 答疑解惑
+
+### 问题一
+在 `class` 的构造函数的成员初始化列表中，调用该 `class` 的一个虚函数，安全吗？
+
+    答：安全！这是因为，编译器保证能够在 member initialization list 扩展之前，将 vptr 设定好。
+
+### 问题二
+在 `base class constructor` 中调用该 `class` 的虚函数，安全吗？
+
+    答：安全！调用的是对应 base class 中有作用的虚函数（静态方式决意）。此时继承类还没有构造出来，vptr 指向的是 base class 的 vbtl，而 vbtl 中的内容对应于 base class 的虚函数条目。
+
+### 问题三
+在构造函数和析构函数中可以调用虚函数吗？
+
+    答：可以，但不能表现出多态调用。派生类在构造基类时，vptr 是指向基类的 vbtl，所以此时调用的虚函数实属基类的虚函数，实际上编译器是采取静态方式决意此虚函数的调用的。析构函数的调用顺序相反，但原理是一致的，当进入 base class 的析构函数时，vptr 被重新指向 base class 的 vbtl，编译器也是静态决意虚函数的调用。
+    避免在构造函数和析构函数中调用虚函数！！！这种设计简直就是反人类，也可能会产生意想不到的问题。
+
 
